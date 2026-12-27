@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="es-MX"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#4B1E78"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Código Maestro">
+<title>Código Maestro Individual</title>
+<link rel="icon" href="../../comun/icono-192.png"><link rel="apple-touch-icon" href="../../comun/icono-192.png">
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;font:18px/1.5 Arial,sans-serif;color:#2b2140;background:#fff;display:flex;justify-content:center}
+main{width:100%;max-width:440px;padding:36px 24px;text-align:center}img{width:112px}h1{font-size:24px;color:#4B1E78;margin:14px 0 8px}
+input{width:100%;font-size:30px;letter-spacing:.35em;text-align:center;padding:12px;border:2px solid #7030A0;border-radius:10px;margin:14px 0}
+button{width:100%;font:bold 18px Arial;padding:15px;border:0;border-radius:10px;background:#7030A0;color:#fff;margin:7px 0}
+button.b{background:#fff;color:#7030A0;border:2px solid #7030A0}button:disabled{opacity:.55}#aviso{min-height:1.5em;color:#9b1c1c}.n{font-size:16px;color:#554a66}
+[hidden]{display:none!important}
+</style></head><body><main>
+<img src="../../comun/icono-192.png" alt="Código Maestro">
+<section id="pCodigo" hidden><h1>Tu Código Maestro te espera</h1><p>Escribe el código de 6 números que recibiste por WhatsApp.</p>
+<form id="f"><input id="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="Código de 6 números"><button id="abrir">Abrir</button></form>
+<p class="n">Solo se pide la primera vez en este teléfono.</p></section>
+<section id="pLista" hidden><h1>Todo listo</h1><button id="irApp">Abrir mi App</button><button id="bajar" class="b" hidden>Descargar mi PDF</button>
+<p id="vence" class="n"></p><p id="inicio" class="n"></p></section>
+<section id="pNo" hidden><h1>Esta liga no se puede abrir</h1><p id="porque"></p></section>
+<p id="aviso" role="alert"></p>
+</main><script>
+(async () => {
+  'use strict';
+  const $ = (i) => document.getElementById(i), S = crypto.subtle, te = new TextEncoder();
+  const carpeta = (location.pathname.match(/\/c\/([0-9a-f]{32})\//) || [])[1] || '';
+  const iOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const instalada = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  // En iPhone la App de la pantalla de inicio guarda aparte de Safari: sin manifiesto conserva la dirección completa,
+  // con su clave, y ahí vuelve a pedir el código una vez.
+  if (!iOS) { const l = document.createElement('link'); l.rel = 'manifest'; l.href = 'manifest.webmanifest'; document.head.append(l); }
+  const ver = (id) => ['pCodigo', 'pLista', 'pNo'].forEach((x) => { $(x).hidden = x !== id; });
+  const no = (t) => { $('porque').textContent = t; ver('pNo'); };
+  const deb64 = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+
+  const base = () => new Promise((ok, mal) => { const r = indexedDB.open('cmi_' + carpeta, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('g'); r.onsuccess = () => ok(r.result); r.onerror = () => mal(r.error); });
+  const caja = async (modo, f) => { const b = await base(); return new Promise((ok, mal) => { const t = b.transaction('g', modo), r = f(t.objectStore('g'));
+    t.oncomplete = () => { b.close(); ok(r.result); }; t.onerror = t.onabort = () => { b.close(); mal(t.error); }; }); };
+  const leer = (k) => caja('readonly', (s) => s.get(k)), guardar = (k, v) => caja('readwrite', (s) => s.put(v, k));
+
+  const descifrar = (llave, u8, pieza) => S.decrypt({ name: 'AES-GCM', iv: u8.slice(0, 12), additionalData: te.encode(carpeta + '/' + pieza) }, llave, u8.slice(12));
+  const traer = async (n) => { const r = await fetch(n, { cache: 'no-store' }); if (!r.ok) throw new Error('red'); return new Uint8Array(await r.arrayBuffer()); };
+  const dias = (v) => Math.round((Date.parse(v.vence + 'T00:00:00') - new Date().setHours(0, 0, 0, 0)) / 864e5);
+
+  let g = null, v = null;
+  try { g = await leer('entrega'); } catch (e) { /* sin guardado: se pide el código cada vez */ }
+  try { v = await (await fetch('version.json', { cache: 'no-store' })).json(); } catch (e) { v = g && g.v; }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (!carpeta) return no('La dirección está incompleta. Ábrela directo desde tu correo.');
+
+  function lista() {
+    const d = dias(g.v);
+    $('bajar').hidden = !g.v.pdf || d < 0;
+    $('vence').textContent = d < 0 ? 'Tu liga ya venció, pero tu App se queda en este teléfono.'
+      : 'Tu liga vence el ' + new Date(g.v.vence + 'T00:00:00').toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' }) + (d <= 7 ? (d === 0 ? ': es hoy.' : d === 1 ? ': te queda 1 día.' : ': te quedan ' + d + ' días.') : '.');
+    $('inicio').textContent = instalada ? '' : iOS
+      ? 'Agrégala a tu pantalla de inicio: toca Compartir y luego «Agregar a inicio». Al abrirla desde ahí te pedirá tu código una vez más.'
+      : 'Agrégala a tu pantalla de inicio: abre el menú de tu navegador y elige «Agregar a pantalla principal».';
+    ver('pLista');
+  }
+  $('irApp').onclick = async () => {
+    try { mostrar(new TextDecoder().decode(await descifrar(g.llave, g.app, 'app'))); }
+    catch (e) { $('aviso').textContent = 'No se pudo abrir tu App. Vuelve a abrir la liga de tu correo.'; }
+  };
+  $('bajar').onclick = async () => {
+    $('bajar').disabled = true; $('aviso').textContent = '';
+    try {
+      const u = URL.createObjectURL(new Blob([await descifrar(g.llave, await traer('pdf.cifrado'), 'pdf')], { type: 'application/pdf' }));
+      const a = document.createElement('a'); a.href = u; a.download = 'Codigo-Maestro-Individual.pdf'; a.click(); setTimeout(() => URL.revokeObjectURL(u), 60000);
+    } catch (e) { $('aviso').textContent = 'No se pudo descargar. Revisa tu internet e inténtalo otra vez.'; }
+    $('bajar').disabled = false;
+  };
+  // Todas las carpetas comparten dominio: cada App ve solo lo suyo, con el nombre de su carpeta por delante.
+  function mostrar(html) {
+    const shim = '(' + function (pre) {
+      var real = window.localStorage, K = function () { var a = []; for (var i = 0; i < real.length; i++) { var k = real.key(i); if (k.indexOf(pre) === 0) a.push(k.slice(pre.length)); } return a; };
+      var api = { getItem: function (k) { return real.getItem(pre + k); }, setItem: function (k, x) { real.setItem(pre + k, x); }, removeItem: function (k) { real.removeItem(pre + k); },
+        clear: function () { K().forEach(function (k) { real.removeItem(pre + k); }); }, key: function (i) { var k = K()[i]; return k === undefined ? null : k; } };
+      Object.defineProperty(api, 'length', { get: function () { return K().length; } });
+      Object.defineProperty(window, 'localStorage', { configurable: true, value: api });
+    } + ')(' + JSON.stringify(carpeta + ':') + ')';
+    const con = html.replace(/<head[^>]*>/i, (m) => m + '<scr' + 'ipt>' + shim + '</scr' + 'ipt>');
+    if (con === html) throw new Error('sin head');
+    document.open(); document.write(con); document.close();
+  }
+
+  if (g) return lista();
+  const clave = location.hash.slice(1);
+  if (!v || !v.sal) return no('Tu liga ya venció o no hay internet. Si ya venció, pide una nueva por WhatsApp.');
+  if (dias(v) < 0) return no('Tu liga ya venció. Pide una nueva por WhatsApp.');
+  if (!/^[\w-]{43}$/.test(clave)) return no('La dirección está incompleta. Ábrela directo desde tu correo.');
+  ver('pCodigo'); $('codigo').focus();
+  let fallas = 0;
+  $('f').onsubmit = async (e) => {
+    e.preventDefault();
+    const c = $('codigo').value.replace(/\D/g, '');
+    if (c.length !== 6) { $('aviso').textContent = 'Son 6 números.'; return; }
+    $('abrir').disabled = true; $('aviso').textContent = '';
+    let app;
+    try { app = await traer('app.cifrada'); }
+    catch (x) { $('aviso').textContent = 'No hay internet. Inténtalo otra vez.'; $('abrir').disabled = false; return; }
+    try {
+      const k = deb64(clave + '='), junta = new Uint8Array(k.length + 6); junta.set(k); junta.set(te.encode(c), k.length);
+      const m = await S.importKey('raw', junta, 'PBKDF2', false, ['deriveKey']);
+      const llave = await S.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: deb64(v.sal + '=='), iterations: v.vueltas }, m, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+      await descifrar(llave, app, 'app');
+      g = { llave, app, v };
+    } catch (x) {
+      fallas++; $('aviso').textContent = 'Ese código no abre tu App. Revísalo en tu WhatsApp.';
+      setTimeout(() => { $('abrir').disabled = false; }, fallas < 3 ? 0 : Math.min(60000, 2 ** fallas * 1000)); return;
+    }
+    try { await guardar('entrega', g); if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); if (!iOS) history.replaceState(null, '', location.pathname); }
+    catch (x) { $('aviso').textContent = 'Tu teléfono no permitió guardarla: te pedirá el código cada vez.'; }
+    lista();
+  };
+})();
+</script></body></html>
