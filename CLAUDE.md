@@ -1,3 +1,9 @@
+# ⛔ 2026 ESTÁ CERRADO — SE TRABAJA EN LA CARPETA `V2027-ENTREGA/`
+
+Desde el 1 de enero de 2027, por decisión del Director, todo el trabajo de este repositorio vive en `V2027-ENTREGA/`. Lo que está fuera de
+esa carpeta es el archivo de 2026: no se lee como regla, no se corre y no se cambia. La única excepción es borrar una entrega
+vencida. Cómo se abre la fábrica: `cmi-fabrica/V2027-FABRICA/ARRANQUE-PROYECTO.txt`. Regla: M-GOB §0 de V2027.
+
 # ACCESO AUTORIZADO — ENTREGA POR LIGA DEL CMI (PÚBLICO)
 
 Este repositorio es PÚBLICO y es del Director del proyecto CMI (cuenta de GitHub
