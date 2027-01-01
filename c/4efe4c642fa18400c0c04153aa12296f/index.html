@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="es-MX"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#4B1E78"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Código Maestro">
+<title>Código Maestro Individual</title>
+<link rel="icon" href="../../comun/icono-192.png"><link rel="apple-touch-icon" href="../../comun/icono-192.png">
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;font:18px/1.5 Arial,sans-serif;color:#2b2140;background:#fff;display:flex;justify-content:center}
+main{width:100%;max-width:440px;padding:36px 24px;text-align:center}img{width:112px}h1{font-size:24px;color:#4B1E78;margin:14px 0 8px}
+input{width:100%;font-size:30px;letter-spacing:.35em;text-align:center;padding:12px;border:2px solid #7030A0;border-radius:10px;margin:14px 0}
+button{width:100%;font:bold 18px Arial;padding:15px;border:0;border-radius:10px;background:#7030A0;color:#fff;margin:7px 0}
+button.b{background:#fff;color:#7030A0;border:2px solid #7030A0}button:disabled{opacity:.55}#aviso{min-height:1.5em;color:#9b1c1c}.n{font-size:16px;color:#554a66}
+.oculto{-webkit-text-security:disc}.rec{font:bold 25px/1.5 Consolas,monospace;border:2px dashed #7030A0;border-radius:10px;padding:14px 6px;color:#4B1E78;user-select:none;-webkit-user-select:none}input.lar{font-size:20px;letter-spacing:.08em}label{display:block;margin-top:10px}
+[hidden]{display:none!important}
+</style></head><body><main>
+<img src="../../comun/icono-192.png" alt="Código Maestro">
+<section id="pCodigo" hidden><h1>Tu Código Maestro te espera</h1><p>Escribe el código de 6 números que recibiste por correo.</p>
+<form id="f"><input id="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="Código de 6 números"><button id="abrir">Abrir</button></form>
+<p class="n">Solo se pide la primera vez en este teléfono.</p><p id="ios" class="n" hidden>En iPhone, primero agrégala a tu pantalla de inicio: toca Compartir y luego «Agregar a inicio». Ábrela desde ahí y escribe tu código. Lo que guardas aquí no pasa solo a ese ícono.</p></section>
+<section id="pCrear" hidden><h1 id="crTit">Crea tu PIN</h1><p>Elige 4 números que recuerdes. Con ellos vas a abrir tu App todos los días.</p>
+<form id="fCrear"><label for="pin1">Tu PIN</label><input id="pin1" class="oculto" inputmode="numeric" maxlength="4" autocomplete="off"><label for="pin2">Escríbelo otra vez</label><input id="pin2" class="oculto" inputmode="numeric" maxlength="4" autocomplete="off">
+<button type="button" class="b" id="ver1" aria-pressed="false">Ver los números</button><button id="crear">Guardar mi PIN</button></form><p class="n">Nadie más lo conoce, ni Zablon.</p></section>
+<section id="pRec" hidden><h1>Tu código de recuperación</h1><p>Escríbelo ahora en un papel y guárdalo fuera de tu celular. <b>Solo lo vas a ver esta vez.</b></p><p id="rec" class="rec"></p>
+<p class="n">Te sirve si olvidas tu PIN o cambias de celular. Si pierdes los dos, nadie puede recuperar lo que escribas en tu App.</p>
+<form id="fRec"><label for="rec4">Para confirmar que lo anotaste, escribe sus últimos 4 caracteres</label><input id="rec4" maxlength="4" autocomplete="off" autocapitalize="characters"><button id="recOk">Ya lo anoté</button></form></section>
+<section id="pPin" hidden><h1>Escribe tu PIN</h1><form id="fPin"><input id="pin" class="oculto" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="Tu PIN de 4 números"><button type="button" class="b" id="ver2" aria-pressed="false">Ver</button><button id="entrar">Abrir mi App</button></form>
+<button class="b" id="olvide">Olvidé mi PIN</button></section>
+<section id="pOlv" hidden><h1>Olvidé mi PIN</h1><p>Escribe tu código de recuperación, el que anotaste en papel.</p><form id="fOlv"><input id="cod16" class="lar" maxlength="24" autocomplete="off" autocapitalize="characters" aria-label="Tu código de recuperación"><button id="olvOk">Seguir</button></form>
+<button class="b" id="olvNo">Regresar</button></section>
+<section id="pLista" hidden><h1>Todo listo</h1><button id="irApp">Abrir mi App</button><button id="bajar" class="b" hidden>Descargar mi PDF</button>
+<p id="notaPdf" class="n" hidden>Tu PDF se abre con su propia clave, la que recibiste por correo. No es tu PIN.</p><p id="vence" class="n"></p><p id="inicio" class="n"></p></section>
+<section id="pNo" hidden><h1>Esta liga no se puede abrir</h1><p id="porque"></p></section>
+<p id="aviso" role="alert"></p>
+</main><script>
+/* LA SEGURIDAD DE LA APP EN EL TELÉFONO (P-SEG, decisiones 1 a 4). Una sola fuente: armar_entrega.py la mete en index.html, y de ahí viaja dentro de la App.
+   · cmCripto: el cifrado y lo guardado (IndexedDB). La llave de los datos (DK) nace al azar en el teléfono y solo se guarda envuelta: una vez con el PIN más la llave
+     del teléfono (no se puede exportar) y otra con el código de recuperación. Ni el PIN, ni el código, ni la DK se guardan.
+   · cmSeguro: corre DENTRO de la App: todo lo que ella guarda va a una caja cifrada; tapa, cierra y pide el PIN. */
+function cmCripto(carpeta) {
+  var S = crypto.subtle, te = new TextEncoder(), td = new TextDecoder(), VUELTAS = 600000, ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  var al = function (n) { return crypto.getRandomValues(new Uint8Array(n)); };
+  var une = function (a, b) { var r = new Uint8Array(a.length + b.length); r.set(a); r.set(b, a.length); return r; };
+  var b64 = function (u) { var s = ''; for (var i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return btoa(s); };
+  var deb64 = function (s) { return Uint8Array.from(atob(s), function (c) { return c.charCodeAt(0); }); };
+  function base() { return new Promise(function (ok, mal) { var r = indexedDB.open('cmi_' + carpeta, 1);
+    r.onupgradeneeded = function () { r.result.createObjectStore('g'); }; r.onsuccess = function () { ok(r.result); }; r.onerror = function () { mal(r.error); }; }); }
+  function tx(modo, f) { return base().then(function (b) { return new Promise(function (ok, mal) { var t = b.transaction('g', modo), r = f(t.objectStore('g'));
+    t.oncomplete = function () { b.close(); ok(r && r.result); }; t.onerror = t.onabort = function () { b.close(); mal(t.error); }; }); }); }
+  var K = {
+    al: al, b64: b64, deb64: deb64, te: te, td: td,
+    leer: function (k) { return tx('readonly', function (s) { return s.get(k); }); },
+    poner: function (o) { return tx('readwrite', function (s) { var r; Object.keys(o).forEach(function (k) { r = s.put(o[k], k); }); return r; }); },
+    llave: function (raw) { return S.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']); },
+    enc: async function (ll, u8, que) { var iv = al(12); return une(iv, new Uint8Array(await S.encrypt({ name: 'AES-GCM', iv: iv, additionalData: te.encode('cm2/' + que) }, ll, u8))); },
+    dec: async function (ll, u8, que) { return new Uint8Array(await S.decrypt({ name: 'AES-GCM', iv: u8.slice(0, 12), additionalData: te.encode('cm2/' + que) }, ll, u8.slice(12))); },
+    dev: function () { return S.generateKey({ name: 'HMAC', hash: 'SHA-256' }, false, ['sign']); },
+    kek: async function (mat, sal, v) { var m = await S.importKey('raw', mat, 'PBKDF2', false, ['deriveKey']);
+      return S.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: sal, iterations: v }, m, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']); },
+    matPin: async function (dev, pin, sal) { return new Uint8Array(await S.sign('HMAC', dev, une(te.encode('pin:' + pin + ':'), sal))); },
+    envuelvePin: async function (dev, pin, dk) { var sal = al(16); return { sal: sal, v: VUELTAS, ct: await K.enc(await K.kek(await K.matPin(dev, pin, sal), sal, VUELTAS), dk, 'pin') }; },
+    abrePin: async function (dev, pin, w) { return K.dec(await K.kek(await K.matPin(dev, pin, w.sal), w.sal, w.v), w.ct, 'pin'); },
+    envuelveRec: async function (cod, dk) { var sal = al(16); return { sal: sal, v: VUELTAS, ct: await K.enc(await K.kek(te.encode(K.limpia(cod)), sal, VUELTAS), dk, 'rec') }; },
+    abreRec: async function (cod, w) { return K.dec(await K.kek(te.encode(K.limpia(cod)), w.sal, w.v), w.ct, 'rec'); },
+    limpia: function (c) { return String(c).toUpperCase().replace(/[^A-Z0-9]/g, ''); },
+    codigo: function () { var s = ''; while (s.length < 16) { var x = al(1)[0]; if (x < 248) s += ABC[x % 31]; } return s.match(/.{4}/g).join('-'); },
+    pinMalo: function (p, nac) {          // nac: AAAA-MM-DD
+      if (!/^\d{4}$/.test(p)) return 'Son 4 números.';
+      if (/^(\d)\1{3}$/.test(p) || '01234567890'.indexOf(p) >= 0 || '09876543210'.indexOf(p) >= 0) return 'Ese PIN es muy fácil de adivinar. Elige otro.';
+      var m = /^(\d{4})-(\d\d)-(\d\d)/.exec(nac || '');
+      if (m && [m[1], m[2] + m[3], m[3] + m[2]].indexOf(p) >= 0) return 'No uses tu fecha de nacimiento. Elige otro.';
+      return '';
+    },
+    espera: function (n) { return n < 5 ? 0 : Math.min(3600, 30 * Math.pow(2, n - 5)); },      // cinco intentos libres; después 30 s, 1 min, 2 min… hasta 1 hora
+    dura: function (s) { return s < 60 ? s + ' segundos' : s < 3600 ? (Math.ceil(s / 60) === 1 ? '1 minuto' : Math.ceil(s / 60) + ' minutos') : '1 hora'; },
+    probar: async function (pin) {        // {dk} si abre; {falta: segundos} si hay que esperar; {mal: true, falta}
+      var i = (await K.leer('int')) || { n: 0, hasta: 0 }, f = Math.ceil((i.hasta - Date.now()) / 1000);
+      if (f > 0) return { falta: Math.min(f, 3600) };
+      var s = await K.leer('seg');
+      // El error se anota ANTES de probar: recargar la página a media prueba no regala intentos.
+      var n = i.n + 1, e = K.espera(n); await K.poner({ int: { n: n, hasta: Date.now() + e * 1000 } });
+      try { var dk = await K.abrePin(s.dev, pin, s.pin); await K.poner({ int: { n: 0, hasta: 0 } }); return { dk: dk }; } catch (x) { return { mal: true, falta: e }; }
+    },
+    probarRec: async function (cod) { var s = await K.leer('seg'); try { return await K.abreRec(cod, s.rec); } catch (e) { return null; } },
+    ponPin: async function (pin, dk) { var s = await K.leer('seg'); s.pin = await K.envuelvePin(s.dev, pin, dk); await K.poner({ seg: s, int: { n: 0, hasta: 0 } }); },
+    ponRec: async function (dk) { var s = await K.leer('seg'), c = K.codigo(); s.rec = await K.envuelveRec(c, dk); await K.poner({ seg: s }); return c; }
+  };
+  return K;
+}
+
+function cmSeguro(K, cfg) {
+  var M = cfg.caja, SUCIO = {}, dkRaw = K.deb64(cfg.dk), ll = K.llave(dkRaw), cola = Promise.resolve(), INACTIVO = cfg.inactivo || 300, FUERA = cfg.fuera || 60;
+  // ── Lo que la App guarda: en memoria mientras está abierta, y cifrado en el teléfono ──
+  var candado = function (f) { return navigator.locks ? navigator.locks.request('cmi_' + cfg.carpeta, f) : f(); };
+  function guarda() {
+    cola = cola.then(function () { return candado(async function () {
+      var d = SUCIO; if (!Object.keys(d).length) return; SUCIO = {};
+      try {
+        var llv = await ll, act = await K.leer('caja'), o = act ? JSON.parse(K.td.decode(await K.dec(llv, act, 'caja'))) : {};
+        Object.keys(d).forEach(function (k) { if (d[k] === null) delete o[k]; else o[k] = d[k]; });      // solo lo que cambió: dos ventanas abiertas no se pisan
+        await K.poner({ caja: await K.enc(llv, K.te.encode(JSON.stringify(o)), 'caja') }); aviso('');
+      } catch (e) { Object.keys(d).forEach(function (k) { if (!(k in SUCIO)) SUCIO[k] = d[k]; }); aviso('Tu dispositivo no pudo guardar lo último que escribiste. Revisa que tenga espacio libre.'); }
+    }); }); return cola;
+  }
+  var api = { getItem: function (k) { k = String(k); return Object.prototype.hasOwnProperty.call(M, k) ? M[k] : null; },
+    setItem: function (k, x) { k = String(k); x = String(x); if (M[k] === x) return; M[k] = x; SUCIO[k] = x; guarda(); },
+    removeItem: function (k) { k = String(k); if (k in M) { delete M[k]; SUCIO[k] = null; guarda(); } },
+    clear: function () { Object.keys(M).forEach(api.removeItem); }, key: function (i) { var k = Object.keys(M)[i]; return k === undefined ? null : k; } };
+  Object.defineProperty(api, 'length', { get: function () { return Object.keys(M).length; } });
+  Object.defineProperty(window, 'localStorage', { configurable: true, value: api });
+
+  // ── La tapa: esconde la App al salir de ella, y pide el PIN al cerrarse ──
+  var tapa, cerrada = false, toque = Date.now(), salio = 0, foco = null;
+  var css = 'html.cm-tapa body>*:not(#cmTapa){visibility:hidden!important}html.cm-tapa body>*:not(#cmTapa) *{visibility:hidden!important}'
+    + '#cmTapa{position:fixed;inset:0;z-index:2147483647;background:#fff;color:#2b2140;font:18px/1.5 Arial,sans-serif;display:none;overflow:auto;text-align:center;padding:12vh 24px 24px}html.cm-tapa #cmTapa{display:block}'
+    + '#cmTapa h1{font-size:24px;color:#4B1E78;margin:14px 0 8px}#cmTapa form{max-width:340px;margin:0 auto}#cmTapa input{width:100%;box-sizing:border-box;font-size:30px;letter-spacing:.35em;text-align:center;padding:12px;border:2px solid #7030A0;border-radius:10px;margin:12px 0;background:#fff;color:#2b2140}'
+    + '#cmTapa button{width:100%;font:bold 18px Arial;padding:14px;border-radius:10px;border:2px solid #7030A0;background:#7030A0;color:#fff;margin:6px 0}#cmTapa button.b{background:#fff;color:#7030A0}#cmTapa p{margin:8px 0;min-height:1.5em;color:#9b1c1c}'
+    + '.cm-oculto{-webkit-text-security:disc}#cmAviso{position:fixed;left:12px;right:12px;bottom:12px;z-index:2147483646;background:#9b1c1c;color:#fff;font:16px/1.4 Arial;padding:12px;border-radius:10px;display:none}';
+  function aviso(t) { var a = document.getElementById('cmAviso'); if (a) { a.textContent = t; a.style.display = t ? 'block' : 'none'; } }
+  function arma() {
+    if (tapa) return; var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+    tapa = document.createElement('div'); tapa.id = 'cmTapa'; tapa.setAttribute('role', 'dialog'); tapa.setAttribute('aria-modal', 'true'); tapa.setAttribute('aria-label', 'Tu App está cerrada');
+    tapa.innerHTML = '<h1>Código Maestro</h1><form id="cmF" hidden><label for="cmPin">Escribe tu PIN para seguir</label><input id="cmPin" class="cm-oculto" inputmode="numeric" maxlength="4" autocomplete="off"><button type="button" class="b" id="cmVer" aria-pressed="false">Ver</button><button id="cmOk">Abrir</button><p id="cmMal" role="alert"></p><button type="button" class="b" id="cmOlv">Olvidé mi PIN</button></form>';
+    document.body.appendChild(tapa); var a = document.createElement('div'); a.id = 'cmAviso'; a.setAttribute('role', 'alert'); document.body.appendChild(a);
+    var $ = function (i) { return document.getElementById(i); };
+    $('cmVer').onclick = function () { var o = $('cmPin').classList.toggle('cm-oculto'); this.textContent = o ? 'Ver' : 'Ocultar'; this.setAttribute('aria-pressed', String(!o)); };
+    $('cmOlv').onclick = function () { sal('olvide'); };
+    $('cmPin').oninput = function () { if (/^\d{4}$/.test(this.value)) $('cmF').requestSubmit(); };
+    $('cmF').onsubmit = async function (e) {
+      e.preventDefault(); if ($('cmOk').disabled) return; var p = $('cmPin').value; if (!/^\d{4}$/.test(p)) { $('cmMal').textContent = 'Son 4 números.'; return; }
+      $('cmOk').disabled = true; $('cmMal').textContent = 'Abriendo…'; var r = await K.probar(p); $('cmPin').value = ''; $('cmOk').disabled = false;
+      if (r.dk) { cerrada = false; toque = Date.now(); $('cmMal').textContent = ''; destapa(); return; }
+      $('cmMal').textContent = r.falta ? (r.mal ? 'Ese no es tu PIN. ' : '') + 'Espera ' + K.dura(r.falta) + ' para volver a intentar.' : 'Ese no es tu PIN. Inténtalo otra vez.';
+    };
+  }
+  function tapaYa() { arma(); if (!document.documentElement.classList.contains('cm-tapa')) foco = document.activeElement; document.documentElement.classList.add('cm-tapa'); }
+  function destapa() { if (cerrada) return; document.documentElement.classList.remove('cm-tapa'); document.getElementById('cmF').hidden = true; if (foco && foco.focus) try { foco.focus({ preventScroll: true }); } catch (e) {} }
+  function cierra() { if (cerrada) return; tapaYa(); cerrada = true; document.getElementById('cmF').hidden = false; document.getElementById('cmMal').textContent = ''; if (foco && foco.blur) foco.blur(); document.getElementById('cmPin').focus(); }
+  function sal(que) { guarda().then(function () { if (que) try { sessionStorage.setItem('cm_' + cfg.carpeta, que); } catch (e) {} location.reload(); }); }
+  function ocupada() { try { return !!(window.CM_OCUPADA && window.CM_OCUPADA()); } catch (e) { return false; } }
+  function se_va() { if (!salio) salio = Date.now(); tapaYa(); guarda(); }
+  function vuelve() { var f = salio ? (Date.now() - salio) / 1000 : 0; salio = 0; if (f > 1800) { cerrada = true; sal(''); return; } if (f > FUERA) cierra(); else if (!cerrada) { toque = Date.now(); destapa(); } }
+  ['pointerdown', 'keydown', 'touchstart', 'wheel', 'input'].forEach(function (t) { document.addEventListener(t, function () { if (!cerrada) toque = Date.now(); }, { capture: true, passive: true }); });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) se_va(); else vuelve(); });
+  window.addEventListener('pagehide', se_va); window.addEventListener('pageshow', function () { if (salio && !document.hidden) vuelve(); });
+  setInterval(function () { if (cerrada || document.hidden) return; if (ocupada()) { toque = Date.now(); return; } if ((Date.now() - toque) / 1000 > INACTIVO) cierra(); }, 1000);
+  if (document.body) arma(); else document.addEventListener('DOMContentLoaded', arma);
+
+  // ── Lo que usa «Tus claves» en Configuración ──
+  var NO_VAN = ['cmi_contador', 'cmi_catalogo', 'cmi_copia'];
+  window.CM_SEG = {
+    pdf: cfg.pdf, vence: cfg.vence,
+    irPdf: function () { sal('pdf'); },
+    cambiarPin: async function (v, n) { var m = K.pinMalo(n, cfg.nac); if (m) return m; var r = await K.probar(v); if (!r.dk) return r.falta ? 'Espera ' + K.dura(r.falta) + ' para volver a intentar.' : 'Tu PIN actual no es ese.'; await K.ponPin(n, r.dk); return ''; },
+    codigoNuevo: async function (pin) { var r = await K.probar(pin); if (!r.dk) return { mal: r.falta ? 'Espera ' + K.dura(r.falta) + ' para volver a intentar.' : 'Ese no es tu PIN.' }; return { codigo: await K.ponRec(r.dk) }; },
+    copia: async function () {            // va con la envoltura del código de recuperación de ese día: solo con él se abre
+      await guarda(); var s = await K.leer('seg'), o = {}; Object.keys(M).forEach(function (k) { if (NO_VAN.indexOf(k) < 0 && !/catalogo|fichas/.test(k)) o[k] = M[k]; });
+      return 'COPIA PROTEGIDA DE TU CÓDIGO MAESTRO. Se abre desde tu App, en Configuración, con tu código de recuperación.\n' + JSON.stringify({ forma: 'cm-copia-1', fecha: new Date().toISOString().slice(0, 10), sal: K.b64(s.rec.sal), v: s.rec.v, ll: K.b64(s.rec.ct), datos: K.b64(await K.enc(await ll, K.te.encode(JSON.stringify(o)), 'copia')) });
+    },
+    abrirCopia: async function (texto, cod) {
+      var j; try { j = JSON.parse(texto.slice(texto.indexOf('{'))); if (j.forma !== 'cm-copia-1') throw 0; } catch (e) { return 'Ese archivo no es una copia de tu App.'; }
+      try {
+        var dk2 = await K.abreRec(cod, { sal: K.deb64(j.sal), v: Math.min(+j.v, 2000000), ct: K.deb64(j.ll) }), o = JSON.parse(K.td.decode(await K.dec(await K.llave(dk2), K.deb64(j.datos), 'copia')));
+      } catch (e) { return 'No se pudo abrir. Revisa el código de recuperación que tenías el día que guardaste esa copia.'; }
+      Object.keys(o).forEach(function (k) { if (/^cmi_/.test(k)) api.setItem(k, o[k]); }); await guarda(); return '';
+    },
+    recargar: function () { sal(''); }
+  };
+}
+
+(async () => {
+  'use strict';
+  const $ = (i) => document.getElementById(i), S = crypto.subtle, te = new TextEncoder();
+  const carpeta = (location.pathname.match(/\/c\/([0-9a-f]{32})\//) || [])[1] || '', K = cmCripto(carpeta);
+  const iOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const instalada = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  // En iPhone la App de la pantalla de inicio guarda aparte de Safari: sin manifiesto conserva la dirección completa, con su clave, y ahí pide el código y crea su PIN.
+  if (!iOS) { const l = document.createElement('link'); l.rel = 'manifest'; l.href = 'manifest.webmanifest'; document.head.append(l); }
+  const PAG = ['pCodigo', 'pCrear', 'pRec', 'pPin', 'pOlv', 'pLista', 'pNo'], di = (t) => { $('aviso').textContent = t; };
+  const ver = (id, foco) => { PAG.forEach((x) => { $(x).hidden = x !== id; }); di(''); if (foco) $(foco).focus(); };
+  const no = (t) => { $('porque').textContent = t; ver('pNo'); };
+  const url64 = (s) => K.deb64(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - s.length % 4) % 4));
+  const abreTr = async (raw, u8, pieza) => new Uint8Array(await S.decrypt({ name: 'AES-GCM', iv: u8.slice(0, 12), additionalData: te.encode(carpeta + '/' + pieza) }, await K.llave(raw), u8.slice(12)));
+  const traer = async (n) => { const r = await fetch(n, { cache: 'no-store' }); if (!r.ok) throw new Error('red'); return new Uint8Array(await r.arrayBuffer()); };
+  const dias = (v) => Math.round((Date.parse(v.vence + 'T00:00:00') - new Date().setHours(0, 0, 0, 0)) / 864e5);
+  const ojo = (b, ids, t) => { $(b).onclick = () => { let o; ids.forEach((i) => { o = $(i).classList.toggle('oculto'); }); $(b).textContent = o ? t : 'Ocultar'; $(b).setAttribute('aria-pressed', String(!o)); }; };
+  ojo('ver1', ['pin1', 'pin2'], 'Ver los números'); ojo('ver2', ['pin'], 'Ver');
+
+  let seg = null, v = null, dk = null, nuevo = null, modo = 'nuevo';
+  try { seg = await K.leer('seg'); } catch (e) { return no('Tu navegador no deja guardar tu App protegida. Abre la liga en Chrome o en Safari, sin modo incógnito.'); }
+  try { v = await (await fetch('version.json', { cache: 'no-store' })).json(); } catch (e) { v = seg && seg.v; }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (!carpeta) return no('La dirección está incompleta. Ábrela directo desde tu mensaje de WhatsApp.');
+  const nacDe = (h) => (h.match(/<!--cm:nac=(\d{4}-\d\d-\d\d)-->/) || [])[1] || '';
+  const abreApp = async () => new TextDecoder().decode(await K.dec(await K.llave(dk), await K.leer('app'), 'app'));
+
+  function lista() {
+    const d = dias(seg.v);
+    $('bajar').hidden = $('notaPdf').hidden = !seg.v.pdf || d < 0;
+    $('vence').textContent = d < 0 ? 'Tu liga ya venció, pero tu App se queda en este teléfono.'
+      : 'Tu liga vence el ' + new Date(seg.v.vence + 'T00:00:00').toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' }) + (d <= 7 ? (d === 0 ? ': es hoy.' : d === 1 ? ': te queda 1 día.' : ': te quedan ' + d + ' días.') : '.');
+    $('inicio').textContent = instalada || iOS ? '' : 'Agrégala a tu pantalla de inicio: abre el menú de tu navegador y elige «Agregar a pantalla principal».';
+    ver('pLista');
+  }
+  async function mostrar() {
+    const html = await abreApp(), c = await K.leer('caja'), caja = c ? JSON.parse(K.td.decode(await K.dec(await K.llave(dk), c, 'caja'))) : {};
+    const cfg = { carpeta, dk: K.b64(dk), caja, nac: nacDe(html), pdf: !!seg.v.pdf, vence: seg.v.vence, inactivo: seg.v.inactivo, fuera: seg.v.fuera };
+    const js = '(function(){' + cmCripto + ';' + cmSeguro + ';var y=document.currentScript;cmSeguro(cmCripto(' + JSON.stringify(carpeta) + '),' + JSON.stringify(cfg).replace(/</g, '\\u003c').replace(/[\u2028\u2029]/g, '') + ');y.remove()})()';
+    const con = html.replace(/<head[^>]*>/i, (m) => m + '<scr' + 'ipt>' + js + '</scr' + 'ipt>');
+    if (con === html) throw new Error('sin head');
+    dk = null; document.open(); document.write(con); document.close();
+  }
+  const entra = async () => { try { await mostrar(); } catch (e) { di('No se pudo abrir tu App. Vuelve a abrir tu liga.'); } };
+  $('irApp').onclick = entra;
+  $('bajar').onclick = async () => {
+    $('bajar').disabled = true; di('');
+    try {
+      const tr = await K.dec(await K.llave(dk), seg.trans, 'trans');
+      const u = URL.createObjectURL(new Blob([await abreTr(tr, await traer('pdf.cifrado'), 'pdf')], { type: 'application/pdf' }));
+      const a = document.createElement('a'); a.href = u; a.download = 'Codigo-Maestro-Individual.pdf'; a.click(); setTimeout(() => URL.revokeObjectURL(u), 60000);
+    } catch (e) { di('No se pudo descargar. Revisa tu internet e inténtalo otra vez.'); }
+    $('bajar').disabled = false;
+  };
+
+  // ── Cada día: su PIN ──
+  let pide = ''; try { pide = sessionStorage.getItem('cm_' + carpeta) || ''; sessionStorage.removeItem('cm_' + carpeta); } catch (e) {}
+  $('pin').oninput = () => { if (/^\d{4}$/.test($('pin').value)) $('fPin').requestSubmit(); };
+  $('fPin').onsubmit = async (e) => {
+    e.preventDefault(); if ($('entrar').disabled) return;
+    const p = $('pin').value; if (!/^\d{4}$/.test(p)) { di('Son 4 números.'); return; }
+    $('entrar').disabled = true; di('Abriendo…'); const r = await K.probar(p); $('pin').value = ''; $('entrar').disabled = false;
+    if (r.dk) { dk = r.dk; di(''); return pide === 'pdf' ? lista() : entra(); }
+    di(r.falta ? (r.mal ? 'Ese no es tu PIN. ' : '') + 'Espera ' + K.dura(r.falta) + ' para volver a intentar, o toca «Olvidé mi PIN».' : 'Ese no es tu PIN. Inténtalo otra vez.');
+  };
+  $('olvide').onclick = () => ver('pOlv', 'cod16'); $('olvNo').onclick = () => ver('pPin', 'pin');
+  $('fOlv').onsubmit = async (e) => {
+    e.preventDefault(); $('olvOk').disabled = true; di('Revisando…'); const r = await K.probarRec($('cod16').value); $('olvOk').disabled = false;
+    if (!r) { di('Ese código no abre tu App. Revísalo letra por letra.'); return; }
+    dk = r; modo = 'olvido'; $('cod16').value = ''; $('crTit').textContent = 'Crea tu PIN nuevo'; ver('pCrear', 'pin1');
+  };
+
+  // ── La primera vez: crear el PIN y anotar el código de recuperación ──
+  $('fCrear').onsubmit = async (e) => {
+    e.preventDefault(); const p = $('pin1').value, mal = K.pinMalo(p, nuevo ? nuevo.nac : nacDe(await abreApp()));
+    if (mal) { di(mal); return; } if (p !== $('pin2').value) { di('Los dos PIN no son iguales. Escríbelos otra vez.'); return; }
+    $('crear').disabled = true; di('Protegiendo tu App…');
+    try {
+      if (modo === 'olvido') { await K.ponPin(p, dk); seg = await K.leer('seg'); $('pin1').value = $('pin2').value = ''; return lista(); }
+      dk = K.al(32); const ll = await K.llave(dk), dev = await K.dev(), cod = K.codigo();
+      nuevo.listo = { app: await K.enc(ll, nuevo.app, 'app'), caja: await K.enc(ll, te.encode(JSON.stringify({ cmi_copia: JSON.stringify({ desde: new Date().toISOString().slice(0, 10) }) })), 'caja'), int: { n: 0, hasta: 0 },
+        seg: { forma: 2, v, dev, trans: await K.enc(ll, nuevo.tr, 'trans'), pin: await K.envuelvePin(dev, p, dk), rec: await K.envuelveRec(cod, dk) } };
+      nuevo.cod = cod; $('rec').textContent = cod; $('pin1').value = $('pin2').value = ''; ver('pRec');
+    } catch (x) { di('No se pudo proteger tu App en este teléfono. Inténtalo otra vez.'); } finally { $('crear').disabled = false; }
+  };
+  $('fRec').onsubmit = async (e) => {
+    e.preventDefault(); if (K.limpia($('rec4').value) !== nuevo.cod.slice(-4)) { di('No coincide. Revisa lo que anotaste en tu papel.'); return; }
+    try { await K.poner(nuevo.listo); } catch (x) { di('Tu teléfono no tiene espacio para guardar tu App. Libera un poco e inténtalo otra vez.'); return; }
+    seg = nuevo.listo.seg; nuevo = null; $('rec').textContent = ''; if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+    if (!iOS) history.replaceState(null, '', location.pathname); lista();      // en iPhone se queda: el ícono de inicio la necesita
+  };
+
+  if (seg) { ver(pide === 'olvide' ? 'pOlv' : 'pPin', pide === 'olvide' ? 'cod16' : 'pin'); return; }
+  const clave = location.hash.slice(1);
+  if (!v || !v.sal) return no('Tu liga ya venció o no hay internet. Si ya venció, pide una nueva por WhatsApp.');
+  if (dias(v) < 0) return no('Tu liga ya venció. Pide una nueva por WhatsApp.');
+  if (!/^[\w-]{43}$/.test(clave)) return no('La dirección está incompleta. Ábrela directo desde tu mensaje de WhatsApp.');
+  $('ios').hidden = !iOS || instalada; ver('pCodigo', 'codigo');
+  let fallas = 0;
+  $('f').onsubmit = async (e) => {
+    e.preventDefault(); const c = $('codigo').value.replace(/\D/g, '');
+    if (c.length !== 6) { di('Son 6 números.'); return; }
+    $('abrir').disabled = true; di(''); let app;
+    try { app = await traer('app.cifrada'); } catch (x) { di('No hay internet. Inténtalo otra vez.'); $('abrir').disabled = false; return; }
+    try {
+      const k = url64(clave), junta = new Uint8Array(k.length + 6); junta.set(k); junta.set(te.encode(c), k.length);
+      const m = await S.importKey('raw', junta, 'PBKDF2', false, ['deriveBits']);
+      const tr = new Uint8Array(await S.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: url64(v.sal), iterations: v.vueltas }, m, 256)), h = await abreTr(tr, app, 'app');
+      nuevo = { tr, app: h, nac: nacDe(new TextDecoder().decode(h)) };
+    } catch (x) { fallas++; di('Ese código no abre tu App. Revísalo en tu correo.'); setTimeout(() => { $('abrir').disabled = false; }, fallas < 3 ? 0 : Math.min(60000, 2 ** fallas * 1000)); return; }
+    $('abrir').disabled = false; ver('pCrear', 'pin1');
+  };
+})();
+</script></body></html>
